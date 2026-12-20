@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.3.0 (2026-12-20)
+
+- Add optional sequential Mel-Band RoFormer and `htdemucs_ft` pre-separation
+  cascade (`earforge.separate`, re-exported from `earforge.transcribe`) with
+  exact 32-bit float vocal subtraction, float32 residual recovery into `other`,
+  and lazy optional backend imports (`pip install 'earforge[separate]'`).
+- Route instrument groups cleanly across isolated stems (`drums`, `bass`,
+  `vocals`, `other`) when `pre_separate=True` or `pre_separator` is supplied,
+  skipping near-silent stems, monotonically re-indexing start/end events,
+  anchoring beat-grid detection on the original mix, and falling back to
+  full-mix transcription with a `separation_fallback` banner when optional
+  separation packages are absent (plus strict `SeparationUnavailable` mode).
+- Add optional `pre_separate` form flag on `POST /api/jobs` and optional
+  `pre_separator_factory` on `create_app(...)` while keeping default behavior
+  backwards compatible.
+- Add pure-NumPy attack-RMS MIDI velocity recovery (`recover_note_velocities`)
+  using isolated stems when available or source audio fallback, emitting a
+  compact `velocities` SSE event before `job_complete` and folding velocities
+  through `pair_events`, `corrections.stored_notes()`, `synth.stem_midi_bytes`,
+  and `midibridge.midi_bytes` across exports, replays, stem renders, and saved
+  grid corrections.
+
 ## 0.2.0 (2026-10-24)
 
 - Saved BPM, nullable meter and first-downbeat corrections, with Auto and reset.

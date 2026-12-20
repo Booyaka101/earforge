@@ -22,8 +22,20 @@ from muscriptor.utils.download import download_if_necessary
 
 _SAMPLE_RATE = 44100
 _TICKS_PER_SECOND = 960  # 480 ticks per beat at the 120 BPM default tempo
+DEFAULT_VELOCITY = 100
 
 _NO_WINDOW = 0x08000000 if hasattr(subprocess, "CREATE_NO_WINDOW") else 0
+
+
+def clamp_velocity(value, *, default: int = DEFAULT_VELOCITY) -> int:
+    """Clamp a MIDI note-on velocity into the valid [1, 127] range."""
+    if value is None:
+        return default
+    try:
+        vel = int(round(float(value)))
+    except (TypeError, ValueError):
+        return default
+    return max(1, min(127, vel))
 
 _GROUP_PROGRAMS = get_group_program_map(
     "MT3_FULL_PLUS", misc_programs="SINGLETON_GROUPS", is_mt3=True
@@ -82,21 +94,22 @@ def stem_midi_bytes(notes: list[dict], program: int, is_drums: bool) -> bytes:
         Message("program_change", channel=channel, program=program & 0x7F, time=0)
     )
 
-    pending: list[tuple[int, int, int]] = []  # (tick, pitch, on/off 1/0)
+    pending: list[tuple[int, int, int, int]] = []  # (tick, on/off 1/0, pitch, vel)
     for note in notes:
         start = max(0.0, float(note["start_time"]))
         end = max(start + 0.01, float(note["end_time"]))
-        pending.append((round(start * _TICKS_PER_SECOND), note["pitch"], 1))
-        pending.append((round(end * _TICKS_PER_SECOND), note["pitch"], 0))
+        vel = clamp_velocity(note.get("velocity"), default=DEFAULT_VELOCITY)
+        pending.append((round(start * _TICKS_PER_SECOND), 1, note["pitch"], vel))
+        pending.append((round(end * _TICKS_PER_SECOND), 0, note["pitch"], 0))
     # offs first at equal ticks so a retrigger of the same pitch never overlaps
-    pending.sort(key=lambda t: (t[0], t[2]))
+    pending.sort(key=lambda t: (t[0], t[1]))
 
     now = 0
-    for tick, pitch, is_on in pending:
+    for tick, is_on, pitch, vel in pending:
         delta = tick - now
         now = tick
         kind = "note_on" if is_on else "note_off"
-        velocity = 100 if is_on else 0
+        velocity = vel if is_on else 0
         track.append(
             Message(kind, channel=channel, note=pitch & 0x7F, velocity=velocity, time=delta)
         )

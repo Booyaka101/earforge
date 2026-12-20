@@ -194,6 +194,7 @@ def create_app(
     model: str = "medium",
     library: Library | None = None,
     model_factory: Callable[[str], object] | None = None,
+    pre_separator_factory: Callable[[], object] | None = None,
 ) -> FastAPI:
     if model not in MODELS:
         raise ValueError(f"unknown model {model!r}; expected one of {MODELS}")
@@ -272,7 +273,12 @@ def create_app(
         except Exception:  # noqa: BLE001
             pass
 
-    def worker(run: JobRun, upload_path: Path, instruments: list[str] | None) -> None:
+    def worker(
+        run: JobRun,
+        upload_path: Path,
+        instruments: list[str] | None,
+        pre_separate: bool = False,
+    ) -> None:
         job = run.job
         try:
             duration = transcribe.convert_audio(upload_path, lib.source_wav(job["id"]))
@@ -301,12 +307,22 @@ def create_app(
             try:
                 with gpu_lock:
                     loaded = models.get(job["model"])
+                    pre_separator = None
+                    effective_pre_separate = pre_separate
+                    if pre_separate and pre_separator_factory is not None:
+                        try:
+                            pre_separator = pre_separator_factory()
+                        except transcribe.SeparationUnavailable as e:
+                            run.emit(transcribe.separation_fallback_banner(e))
+                            effective_pre_separate = False
                     result = transcribe.run_transcription(
                         loaded,
                         lib.source_wav(job["id"]),
                         run.emit,
                         run.cancel,
                         instruments=instruments,
+                        pre_separator=pre_separator,
+                        pre_separate=effective_pre_separate,
                     )
             except ModelDownloadError as e:
                 fail(run, job["id"], str(e))
@@ -378,6 +394,7 @@ def create_app(
         file: UploadFile = File(...),
         model: str = Form(""),
         instruments: str = Form(""),
+        pre_separate: bool = Form(False),
     ):
         if transcribe.ffmpeg_path() is None:
             raise HTTPException(
@@ -425,7 +442,9 @@ def create_app(
         with runs_lock:
             runs[job["id"]] = run
         thread = threading.Thread(
-            target=worker, args=(run, upload_path, resolved or None), daemon=True
+            target=worker,
+            args=(run, upload_path, resolved or None, pre_separate),
+            daemon=True,
         )
         thread.start()
         return {"id": job["id"]}
