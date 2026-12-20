@@ -106,3 +106,21 @@ test('zero-note replay builds its workspace only once', async () => {
   await new Promise(resolve => setTimeout(resolve, 450));
   assert.equal(h.workspaceEntries, entries);
 });
+
+test('velocities event is ignored cleanly and separation_fallback banner renders', async () => {
+  const h = await appHarness((url) => {
+    if (url === '/api/jobs') return Promise.resolve(reply({id:'vel-job'}));
+  }, {musescore:true});
+  h.state.file = new Blob(['audio']);
+  h.element('goBtn').onclick();
+  await h.flush();
+  h.emit({type:'job_start', duration_s:2});
+  h.emit({type:'banner', kind:'separation_fallback', message:'Pre-separation unavailable; continuing on full mix.'});
+  h.emit({type:'start', index:0, pitch:60, start_time:0.1, instrument:'acoustic_piano'});
+  h.emit({type:'end', start_event_index:0, end_time:0.4});
+  h.emit({type:'velocities', values:{'0':92}});
+  h.emit({type:'job_complete', instruments:['acoustic_piano'], ...job, note_count:1});
+  assert.equal(h.state.view, 'workspace');
+  assert.equal(h.state.notes.size, 1);
+  assert.ok(h.element('banners').children.some(el => /Pre-separation unavailable/.test(el.textContent)));
+});
