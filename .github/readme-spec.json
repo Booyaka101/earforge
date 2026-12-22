@@ -1,0 +1,89 @@
+{
+  "title": "earforge",
+  "repo_slug": "earforge",
+  "category": "AUDIO / WORKBENCH",
+  "meta_right": "v0.3.0 · PYTHON · MIT",
+  "tagline": "Local GPU learn-by-ear workbench: any recording into multi-instrument MIDI, live piano roll, and play-along mixer.",
+  "schematic": "audio",
+  "status": "ok",
+  "metrics": [
+    ["VERSION", "v0.3.0"],
+    ["3:20 ON 4090", "65 s (3x realtime)"],
+    ["SPEED RANGE", "50-100% pitch-kept"],
+    ["PYPI DOWNLOADS", "118 / wk"]
+  ],
+  "buttons": [
+    {"label": "INSTALL", "primary": true},
+    {"label": "RELEASE v0.3.0"},
+    {"label": "PYPI PACKAGE"}
+  ],
+  "pipeline": [
+    {
+      "title": "Decode",
+      "lines": ["ffmpeg -> 32 kHz mono", "WAV container guard"]
+    },
+    {
+      "title": "Pre-Separate",
+      "lines": ["RoFormer + htdemucs_ft", "optional [separate]"]
+    },
+    {
+      "title": "Transcribe",
+      "accent": true,
+      "lines": ["MuScriptor 0.4.0 GPU", "SSE note streaming"]
+    },
+    {
+      "title": "Velocity & Grid",
+      "lines": ["attack-RMS velocity", "saved BPM / meter"]
+    },
+    {
+      "title": "Practice",
+      "lines": ["fluidsynth + atempo", "MIDI / JSONL / sheets"]
+    }
+  ],
+  "telemetry_chart": {
+    "subtitle": "RTX 4090 · MUSCRIPTOR MEDIUM",
+    "rows": [
+      {
+        "label": "24 s demo (161 notes)",
+        "pct": 0.46,
+        "value": "11 s (~2x realtime)",
+        "tone": "accent"
+      },
+      {
+        "label": "3:20 track (1573 notes)",
+        "pct": 0.33,
+        "value": "65 s (3x realtime)",
+        "tone": "forest"
+      },
+      {
+        "label": "Detected BPM accuracy",
+        "pct": 0.99,
+        "value": "100.04 / 100.00 BPM",
+        "tone": "forest"
+      },
+      {
+        "label": "Practice speed range",
+        "pct": 0.50,
+        "value": "50% to 100% atempo",
+        "tone": "neutral"
+      }
+    ]
+  },
+  "demo": {
+    "title": "earforge · bash",
+    "lines": [
+      {"kind": "cmd", "text": "pip install earforge && earforge --model medium"},
+      {"kind": "out", "text": "earforge 0.3.0 listening on http://127.0.0.1:8417 (model: medium)"},
+      {"kind": "dim", "text": "ffmpeg: 32 kHz mono WAV ready · pre-separation: optional [separate]"},
+      {"kind": "accent", "text": "transcribing: chunk 2/5 · eta 6s"},
+      {"kind": "ok", "text": "complete: 161 notes · 100.04 BPM · [electric_bass, drums, acoustic_guitar]"},
+      {"kind": "out", "text": "GET /api/jobs/<id>/export/midi                 -> 200 (MThd)"},
+      {"kind": "ok", "text": "GET /api/jobs/<id>/audio?rate=0.75             -> 200 (atempo, pitch kept)"}
+    ]
+  },
+  "telemetry": {
+    "github_release": true,
+    "pypi": "earforge",
+    "downloads_metric_index": 3
+  }
+}
