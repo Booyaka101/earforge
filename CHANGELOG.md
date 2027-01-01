@@ -1,8 +1,39 @@
 # Changelog
 
+## 0.4.0 (2027-01-01)
+
+- Fix Type-1 MIDI conductor-tempo velocity alignment in
+  `earforge.midibridge._apply_note_velocities`: build a piecewise-linear
+  tick-to-second mapper from Track 0's sorted `set_tempo` events (defaulting to
+  500000 us/beat before the first change, with inline `set_tempo` fallback for
+  Type-0 MIDI and empty Track 0) instead of resetting 120 BPM per instrument
+  track. Fixes misaligned velocities on non-120-BPM and wandering-tempo tracks
+  when note counts diverge (quantized/merged notes).
+- Guard `earforge.synth.clamp_velocity` against booleans and non-finite floats
+  (`nan`, `inf`, `-inf`).
+- Expose `separation_available` on `GET /api/config` via
+  `separate.separation_available()` (fast `find_spec` check, zero heavy
+  imports).
+- Add additive SQLite columns `pre_separate` (`INTEGER NOT NULL DEFAULT 0`) and
+  `separation_meta` (`TEXT`, JSON-decoded via `_JSON_FIELDS`) in
+  `earforge.library`, storing `stages_run`, `bleed_metric_db`, and
+  `residual_energy_db` on completed pre-separated jobs and returning both from
+  `GET /api/jobs/{id}`, `GET /api/library`, and `job_complete`.
+- Add a `Pre-separate stems (BS-RoFormer + Demucs)` checkbox to the upload UI
+  (disabled with `pip install 'earforge[separate]'` hint when unavailable),
+  send `pre_separate` in upload `FormData`, and show a `Pre-separated` badge
+  with stage and metric details in the workspace header when separation ran.
+- Handle `velocities` SSE events in `earforge/static/app.js` (live and library
+  replay, clamping to 1..127 and skipping invalid values, redrawing the roll
+  when already mounted) and shade note opacity in `earforge/static/roll.js`
+  from `0.30` to `0.98` (keeping legacy velocity-less notes at `0.66`).
+- Rename `Mel-Band RoFormer` labels in `earforge/separate.py`, `README.md`, and
+  this changelog to BS-RoFormer (Band-Split RoFormer) to match the actual
+  `model_bs_roformer_ep_317_sdr_12.9755.ckpt` checkpoint.
+
 ## 0.3.0 (2026-12-20)
 
-- Add optional sequential Mel-Band RoFormer and `htdemucs_ft` pre-separation
+- Add optional sequential BS-RoFormer (Band-Split RoFormer) and `htdemucs_ft` pre-separation
   cascade (`earforge.separate`, re-exported from `earforge.transcribe`) with
   exact 32-bit float vocal subtraction, float32 residual recovery into `other`,
   and lazy optional backend imports (`pip install 'earforge[separate]'`).

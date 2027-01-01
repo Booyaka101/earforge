@@ -1,5 +1,15 @@
 # earforge PROGRESS
 
+## 0.4.0 upgrade (2027-01-01)
+
+- Fixed `_apply_note_velocities` in `earforge/midibridge.py` to build a piecewise-linear tick-to-second mapper from Track 0's sorted `set_tempo` events (defaulting to 500000 us/beat, with inline `set_tempo` fallback for Type-0 MIDI and empty Track 0) instead of resetting 120 BPM per track.
+- Hardened `earforge/synth.py`'s `clamp_velocity` against booleans and non-finite floats (`nan`, `inf`, `-inf`).
+- Exposed `separation_available` on `GET /api/config`, added additive SQLite columns `pre_separate` and `separation_meta` (`_JSON_FIELDS`) in `earforge/library.py`, persisted separation metadata from `worker()` in `earforge/server.py`, and included both fields in `completion(job)` and `GET /api/jobs/{id}`.
+- Wired `Pre-separate stems (BS-RoFormer + Demucs)` checkbox (disabled with `pip install 'earforge[separate]'` hint when absent), `FormData` `pre_separate` submission (blocked when disabled), and `#preSepBadge` into `earforge/static/index.html` and `earforge/static/app.js`.
+- Handled `case "velocities":` in `earforge/static/app.js` (live SSE, library replay, late mount redraw) and updated `earforge/static/roll.js` to shade note opacity by velocity (`0.30 + clamp(v, 1, 127) / 127 * 0.68`, legacy `0.66`).
+- Aligned `Mel-Band RoFormer` naming in `earforge/separate.py`, `tests/test_separate.py`, `README.md`, and `CHANGELOG.md` to BS-RoFormer (Band-Split RoFormer) matching `model_bs_roformer_ep_317_sdr_12.9755.ckpt`.
+- Verification: `pytest -q` (134 passed, 1 GPU skipped), `node --test tests/js/*.test.mjs` (14 passed), `TestClient` E2E check, and `difflib` clone check (0 pairs >= 0.45).
+
 ## 0.2.0 release preparation (2026-10-24)
 
 - Owner authorized tag, push, release and publication after review. Route: feature branch and PR, passing CI on the exact release commit, then annotated tag, GitHub release and PyPI upload. Do not bypass failed checks.

@@ -2,19 +2,19 @@
   "title": "earforge",
   "repo_slug": "earforge",
   "category": "AUDIO / WORKBENCH",
-  "meta_right": "v0.3.0 · PYTHON · MIT",
+  "meta_right": "v0.4.0 · PYTHON · MIT",
   "tagline": "Local GPU learn-by-ear workbench: any recording into multi-instrument MIDI, live piano roll, and play-along mixer.",
   "schematic": "audio",
   "status": "ok",
   "metrics": [
-    ["VERSION", "v0.3.0"],
+    ["VERSION", "v0.4.0"],
     ["3:20 ON 4090", "65 s (3x realtime)"],
     ["SPEED RANGE", "50-100% pitch-kept"],
     ["PYPI DOWNLOADS", "118 / wk"]
   ],
   "buttons": [
     {"label": "INSTALL", "primary": true},
-    {"label": "RELEASE v0.3.0"},
+    {"label": "RELEASE v0.4.0"},
     {"label": "PYPI PACKAGE"}
   ],
   "pipeline": [
@@ -73,7 +73,7 @@
     "title": "earforge · bash",
     "lines": [
       {"kind": "cmd", "text": "pip install earforge && earforge --model medium"},
-      {"kind": "out", "text": "earforge 0.3.0 listening on http://127.0.0.1:8417 (model: medium)"},
+      {"kind": "out", "text": "earforge 0.4.0 listening on http://127.0.0.1:8417 (model: medium)"},
       {"kind": "dim", "text": "ffmpeg: 32 kHz mono WAV ready · pre-separation: optional [separate]"},
       {"kind": "accent", "text": "transcribing: chunk 2/5 · eta 6s"},
       {"kind": "ok", "text": "complete: 161 notes · 100.04 BPM · [electric_bass, drums, acoustic_guitar]"},
