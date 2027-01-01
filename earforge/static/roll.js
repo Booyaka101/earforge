@@ -11,6 +11,12 @@
 
   function colorFor(index) { return PALETTE[index % PALETTE.length]; }
 
+  function noteAlpha(velocity) {
+    if (typeof velocity !== "number" || !Number.isFinite(velocity)) return 0.66;
+    var clamped = Math.max(1, Math.min(127, velocity));
+    return 0.30 + (clamped / 127) * 0.68;
+  }
+
   function fmtTime(t) {
     var m = Math.floor(t / 60), s = t - m * 60;
     return m + ":" + (s < 10 ? "0" : "") + s.toFixed(1);
@@ -178,7 +184,7 @@
       var x = n.start_time * this.pxPerSec;
       var wN = Math.max(2.5, (n.end_time - n.start_time) * this.pxPerSec);
       ctx.fillStyle = colorFor(li);
-      ctx.globalAlpha = 0.66;
+      ctx.globalAlpha = noteAlpha(n.velocity);
       ctx.fillRect(x, y, wN, nh);
       ctx.globalAlpha = 1;
     }, this);
@@ -251,6 +257,6 @@
   global.Roll = Roll;
   global.rollPalette = PALETTE;
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { Roll: Roll, colorFor: colorFor, fmtTime: fmtTime };
+    module.exports = { Roll: Roll, colorFor: colorFor, fmtTime: fmtTime, noteAlpha: noteAlpha };
   }
 })(typeof window !== "undefined" ? window : globalThis);

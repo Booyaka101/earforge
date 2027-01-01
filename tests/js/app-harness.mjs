@@ -12,7 +12,7 @@ export async function appHarness(route, config = {}) {
   h.element = function element(id) {
     if (elements.has(id)) return elements.get(id);
     const classes = new Set();
-    const el = {id, value: '', disabled: false, innerHTML: '', textContent: '', style: {}, dataset: {}, children: [],
+    const el = {id, value: '', checked: false, disabled: false, innerHTML: '', textContent: '', title: '', style: {}, dataset: {}, children: [],
       classList: {
         toggle(c, force) { const on = force ?? !classes.has(c); on ? classes.add(c) : classes.delete(c); },
         contains: c => classes.has(c), add: c => classes.add(c), remove: c => classes.delete(c),
@@ -33,8 +33,12 @@ export async function appHarness(route, config = {}) {
     setBuffers(buffers) { h.bufferChanges++; this.buffers = buffers; }
   }
   class Roll {
-    setLoop() {} setData(_i, _n, _d, g) { this.grid = g; h.workspaceEntries++; } setGrid(g) { this.grid = g; }
+    constructor() { h.roll = this; this._layerDirty = false; this.drawCount = 0; this.notes = []; }
+    setLoop() {}
+    setData(_i, n, _d, g) { this.notes = n; this.grid = g; this._layerDirty = false; h.workspaceEntries++; }
+    setGrid(g) { this.grid = g; }
     setPosition() {}
+    draw() { this.drawCount++; }
   }
   class EventSource {
     constructor(url) { this.url = url; h.stream = this; } close() { this.closed = true; }

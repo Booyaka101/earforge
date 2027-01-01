@@ -107,10 +107,10 @@ test('zero-note replay builds its workspace only once', async () => {
   assert.equal(h.workspaceEntries, entries);
 });
 
-test('velocities event is ignored cleanly and separation_fallback banner renders', async () => {
+test('velocities event populates note.velocity, clamps, ignores invalid values, and redraws mounted roll', async () => {
   const h = await appHarness((url) => {
     if (url === '/api/jobs') return Promise.resolve(reply({id:'vel-job'}));
-  }, {musescore:true});
+  }, {musescore:true, separation_available:true});
   h.state.file = new Blob(['audio']);
   h.element('goBtn').onclick();
   await h.flush();
@@ -118,9 +118,76 @@ test('velocities event is ignored cleanly and separation_fallback banner renders
   h.emit({type:'banner', kind:'separation_fallback', message:'Pre-separation unavailable; continuing on full mix.'});
   h.emit({type:'start', index:0, pitch:60, start_time:0.1, instrument:'acoustic_piano'});
   h.emit({type:'end', start_event_index:0, end_time:0.4});
-  h.emit({type:'velocities', values:{'0':92}});
-  h.emit({type:'job_complete', instruments:['acoustic_piano'], ...job, note_count:1});
+  h.emit({type:'start', index:1, pitch:64, start_time:0.5, instrument:'acoustic_piano'});
+  h.emit({type:'end', start_event_index:1, end_time:0.8});
+  h.emit({type:'start', index:2, pitch:67, start_time:0.9, instrument:'acoustic_piano'});
+  h.emit({type:'end', start_event_index:2, end_time:1.2});
+  h.emit({type:'start', index:3, pitch:72, start_time:1.3, instrument:'acoustic_piano'});
+  h.emit({type:'end', start_event_index:3, end_time:1.6});
+  h.emit({type:'velocities', values:{
+    '0': 92, '1': 0, '2': 200, '3': 'bad', '': 80, '1.5': 80, 'nope': 80,
+  }});
+  h.emit({type:'job_complete', instruments:['acoustic_piano'], ...job, pre_separate:1, separation_meta:null, note_count:4});
   assert.equal(h.state.view, 'workspace');
-  assert.equal(h.state.notes.size, 1);
+  assert.equal(h.state.notes.get(0).velocity, 92);
+  assert.equal(h.state.notes.get(1).velocity, 1);
+  assert.equal(h.state.notes.get(2).velocity, 127);
+  assert.equal(h.state.notes.get(3).velocity, undefined);
   assert.ok(h.element('banners').children.some(el => /Pre-separation unavailable/.test(el.textContent)));
+  assert.equal(h.element('preSepBadge').classList.contains('hidden'), true);
+
+  // Late velocities update triggers dirty flag + redraw on the mounted roll.
+  h.state.es = h.stream;
+  const drawsBefore = h.roll.drawCount;
+  h.emit({type:'velocities', values:{'3': 55, '0': Infinity, '1': NaN, '2': false}});
+  assert.equal(h.state.notes.get(3).velocity, 55);
+  assert.equal(h.state.notes.get(0).velocity, 92);
+  assert.equal(h.state.notes.get(1).velocity, 1);
+  assert.equal(h.state.notes.get(2).velocity, 127);
+  assert.equal(h.roll._layerDirty, true);
+  assert.equal(h.roll.drawCount, drawsBefore + 1);
+});
+
+test('pre_separate control respects separation_available, sends FormData, and shows badge on replay', async () => {
+  const sent = [];
+  const hOff = await appHarness((url, options) => {
+    if (url === '/api/jobs') { sent.push(options.body.get('pre_separate')); return Promise.resolve(reply({id:'j-off'})); }
+  }, {separation_available:false});
+  assert.equal(hOff.element('preSepCheck').disabled, true);
+  assert.equal(hOff.element('preSepCheck').checked, false);
+  assert.match(hOff.element('preSepHint').textContent, /earforge\[separate\]/);
+  hOff.state.file = new Blob(['audio']);
+  hOff.element('preSepCheck').checked = true; // even if forced on while disabled, stays false
+  hOff.element('goBtn').onclick();
+  await hOff.flush();
+  assert.equal(sent[0], 'false');
+
+  const meta = {stages_run:['bs_roformer', 'htdemucs_ft'], bleed_metric_db:-42.3, residual_energy_db:-80.1};
+  const hOn = await appHarness((url, options) => {
+    if (url === '/api/jobs') { sent.push(options.body.get('pre_separate')); return Promise.resolve(reply({id:'j-on'})); }
+    if (url === '/api/library') return Promise.resolve(reply({jobs:[{...job, id:'j-on', source_name:'sep.wav', model:'medium', created_at:'today', pre_separate:1, separation_meta:meta}]}));
+    if (url === '/api/jobs/j-on') return Promise.resolve(reply({...job, id:'j-on', pre_separate:1, separation_meta:meta}));
+  }, {separation_available:true});
+  assert.equal(hOn.element('preSepCheck').disabled, false);
+  assert.equal(hOn.element('preSepHint').textContent, '');
+  hOn.state.file = new Blob(['audio']);
+  hOn.element('preSepCheck').checked = true;
+  hOn.element('goBtn').onclick();
+  await hOn.flush();
+  assert.equal(sent[1], 'true');
+
+  // Reopen from library and replay velocities before job_complete.
+  hOn.element('tabLibrary').onclick();
+  await hOn.flush();
+  hOn.element('libraryList').children[0].onclick({target:{tagName:'DIV'}});
+  await hOn.flush();
+  hOn.emit({type:'start', index:0, pitch:40, start_time:0.2, instrument:'electric_bass'});
+  hOn.emit({type:'end', start_event_index:0, end_time:0.6});
+  hOn.emit({type:'velocities', values:{'0':120}});
+  hOn.emit({type:'job_complete', instruments:['electric_bass'], ...job, id:'j-on', note_count:1, pre_separate:1, separation_meta:meta});
+  assert.equal(hOn.state.notes.get(0).velocity, 120);
+  assert.equal(hOn.element('preSepBadge').classList.contains('hidden'), false);
+  assert.equal(hOn.element('preSepBadge').textContent, 'Pre-separated');
+  assert.match(hOn.element('preSepBadge').title, /bs_roformer -> htdemucs_ft/);
+  assert.match(hOn.element('preSepBadge').title, /bleed -42\.3 dB/);
 });

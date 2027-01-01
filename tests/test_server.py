@@ -568,3 +568,81 @@ def test_ffmpeg_missing_gives_503(stub_home, tmp_path, monkeypatch):
     )
     assert r.status_code == 503
     assert "ffmpeg" in r.json()["detail"]
+
+
+def test_config_exposes_separation_available(home, monkeypatch):
+    from earforge import server as server_mod
+
+    monkeypatch.setattr(server_mod.separate, "separation_available", lambda: False)
+    client = _client(home, StubModel())
+    assert client.get("/api/config").json()["separation_available"] is False
+
+    monkeypatch.setattr(server_mod.separate, "separation_available", lambda: True)
+    assert client.get("/api/config").json()["separation_available"] is True
+
+
+def test_pre_separate_metadata_persisted_and_returned(stub_home, tmp_path):
+    import numpy as np
+    from earforge.separate import SeparationUnavailable, SequentialPreSeparator
+
+    class _VocalStage:
+        name = "fake_bs_roformer"
+        stems = ("vocals",)
+
+        def separate_array(self, audio, sample_rate):
+            return {"vocals": np.zeros_like(audio, dtype=np.float32)}
+
+    class _InstStage:
+        name = "fake_htdemucs_ft"
+        stems = ("drums", "bass", "other")
+
+        def separate_array(self, audio, sample_rate):
+            return {
+                "drums": audio.copy(),
+                "bass": np.zeros_like(audio, dtype=np.float32),
+                "other": np.zeros_like(audio, dtype=np.float32),
+            }
+
+    app = create_app(
+        model="medium",
+        library=stub_home,
+        model_factory=lambda size: StubModel(),
+        pre_separator_factory=lambda: SequentialPreSeparator(
+            vocal_stage=_VocalStage(),
+            instrumental_stage=_InstStage(),
+        ),
+    )
+    client = TestClient(app)
+
+    default_id = _post_audio(client, tmp_path, name="plain.wav")
+    default_job = _wait_complete(client, default_id)
+    assert default_job["pre_separate"] == 0
+    assert default_job["separation_meta"] is None
+
+    sep_id = _post_audio(client, tmp_path, name="sep.wav", pre_separate="true")
+    sep_job = _wait_complete(client, sep_id)
+    assert sep_job["pre_separate"] == 1
+    meta = sep_job["separation_meta"]
+    assert meta["stages_run"] == ["fake_bs_roformer", "fake_htdemucs_ft"]
+    assert isinstance(meta["bleed_metric_db"], (int, float))
+    assert isinstance(meta["residual_energy_db"], (int, float))
+
+    events = sse_events(client.get(f"/api/jobs/{sep_id}/events").text)
+    assert events[-1]["type"] == "job_complete"
+    assert events[-1]["pre_separate"] == 1
+    assert events[-1]["separation_meta"] == meta
+
+    def missing_factory():
+        raise SeparationUnavailable("missing earforge[separate]")
+
+    app_fb = create_app(
+        model="medium",
+        library=stub_home,
+        model_factory=lambda size: StubModel(),
+        pre_separator_factory=missing_factory,
+    )
+    client_fb = TestClient(app_fb)
+    fb_id = _post_audio(client_fb, tmp_path, name="fb.wav", pre_separate="true")
+    fb_job = _wait_complete(client_fb, fb_id)
+    assert fb_job["pre_separate"] == 1
+    assert fb_job["separation_meta"] is None

@@ -284,4 +284,6 @@ def test_legacy_database_additive_migration(tmp_path):
     assert job["detected_grid"]["beats"] is None
     assert job["detected_grid"]["first_downbeat"] == 2.5
     assert job["grid_origin"] == "legacy"
+    assert job["pre_separate"] == 0
+    assert job["separation_meta"] is None
     assert library.midi_path("old").read_bytes() == b"legacy MIDI"

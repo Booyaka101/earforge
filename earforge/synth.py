@@ -7,6 +7,7 @@ them, so nothing is pitch-shifted. The original uses ffmpeg's atempo instead;
 neither playback path applies score-export grid corrections.
 """
 
+import math
 import shutil
 import subprocess
 import tempfile
@@ -29,13 +30,15 @@ _NO_WINDOW = 0x08000000 if hasattr(subprocess, "CREATE_NO_WINDOW") else 0
 
 def clamp_velocity(value, *, default: int = DEFAULT_VELOCITY) -> int:
     """Clamp a MIDI note-on velocity into the valid [1, 127] range."""
-    if value is None:
+    if value is None or isinstance(value, bool):
         return default
     try:
-        vel = int(round(float(value)))
-    except (TypeError, ValueError):
+        numeric = float(value)
+    except (TypeError, ValueError, OverflowError):
         return default
-    return max(1, min(127, vel))
+    if not math.isfinite(numeric):
+        return default
+    return max(1, min(127, int(round(numeric))))
 
 _GROUP_PROGRAMS = get_group_program_map(
     "MT3_FULL_PLUS", misc_programs="SINGLETON_GROUPS", is_mt3=True

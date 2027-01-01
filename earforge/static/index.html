@@ -49,6 +49,10 @@
     font-size: 12px; cursor: pointer; color: var(--dim); user-select: none;
   }
   .chip.on { border-color: var(--accent2); color: var(--accent2); background: #16233a; }
+  .badge {
+    border: 1px solid var(--accent2); color: var(--accent2); background: #16233a;
+    border-radius: 999px; padding: 1px 8px; font-size: 11px; user-select: none;
+  }
   #progressWrap { margin-top: 12px; }
   #progressBarBg { height: 8px; background: var(--panel2); border-radius: 4px; overflow: hidden; }
   #progressBar { height: 100%; width: 0%; background: var(--accent2); transition: width .3s; }
@@ -111,6 +115,13 @@
         <div class="hint" style="margin-bottom:2px">Expected instruments (optional): only these can appear in the transcription. Suppresses phantom instruments.</div>
         <div id="chips"></div>
       </div>
+      <div id="preSepWrap" style="margin-top:12px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <label style="display:flex; gap:6px; align-items:center; cursor:pointer;">
+          <input type="checkbox" id="preSepCheck">
+          <span>Pre-separate stems (BS-RoFormer + Demucs)</span>
+        </label>
+        <span class="hint" id="preSepHint"></span>
+      </div>
       <div style="margin-top:14px; display:flex; gap:10px; align-items:center;">
         <button id="goBtn" class="primary" disabled>Transcribe</button>
         <button id="cancelBtn" class="hidden">Cancel</button>
@@ -125,7 +136,10 @@
 
   <section id="viewWorkspace" class="hidden">
     <div class="card">
-      <h2 style="font-size:15px; margin-top:0">Musical grid</h2>
+      <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
+        <h2 style="font-size:15px; margin:0">Musical grid</h2>
+        <span id="preSepBadge" class="badge hidden"></span>
+      </div>
       <form id="gridForm" class="grid-controls">
         <label>BPM <input id="gridBpm" type="number" min="20" max="400" step="any" placeholder="Auto"></label>
         <label>Beats per bar (/4) <input id="gridMeter" type="number" min="1" max="32" step="1" placeholder="Auto"></label>
