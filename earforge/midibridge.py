@@ -127,11 +127,12 @@ def _apply_note_velocities(midi: mido.MidiFile, notes: list[dict]) -> None:
         program_key = _track_program_key(track)
         if program_key is None:
             continue
-        if midi.type == 0 or (
-            not conductor_events and any(m.type == "set_tempo" for m in track)
-        ):
-            to_second = _make_tick_to_second(
-                _extract_tempo_events(track), ticks_per_beat
+        if not conductor_events and midi.type != 0:
+            track_tempos = _extract_tempo_events(track)
+            to_second = (
+                _make_tick_to_second(track_tempos, ticks_per_beat)
+                if track_tempos
+                else conductor_to_second
             )
         else:
             to_second = conductor_to_second

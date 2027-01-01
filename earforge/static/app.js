@@ -312,7 +312,9 @@
     var badge = $("preSepBadge");
     if (!badge) return;
     var active = Boolean(state.separationMeta) || (
-      state.preSeparate && !state.eventsSeen.has("banner:separation_fallback")
+      state.preSeparate &&
+      state.jobStatus === "complete" &&
+      !state.eventsSeen.has("banner:separation_fallback")
     );
     show(badge, active);
     if (!active) {
