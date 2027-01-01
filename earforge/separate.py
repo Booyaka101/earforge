@@ -1,4 +1,4 @@
-"""Shared sequential audio separation cascade (Mel-Band RoFormer + htdemucs_ft).
+"""Shared sequential audio separation cascade (BS-RoFormer + htdemucs_ft).
 
 Defines the lightweight separation contract shared with breakdig without
 importing any heavy ML dependencies (``audio-separator``, ``demucs``, ``torch``)
@@ -282,7 +282,7 @@ def _collect_separator_files(
 
 
 class AudioSeparatorStage:
-    """SeparationStage backed by ``audio_separator`` (Mel-Band RoFormer / BS-RoFormer).
+    """SeparationStage backed by ``audio_separator`` (BS-RoFormer / Band-Split RoFormer).
 
     Lazily imports ``audio_separator`` inside the constructor and never at
     module import time.
@@ -297,10 +297,10 @@ class AudioSeparatorStage:
         model_file_dir: Path | None = None,
     ) -> None:
         self.model_filename = model_filename
-        self.name = name or f"mel_band_roformer:{model_filename}"
+        self.name = name or f"bs_roformer:{model_filename}"
         self.stems = tuple(stems)
         self.model_file_dir = Path(model_file_dir) if model_file_dir is not None else None
-        mod = _require_module("audio_separator.separator", "Mel-Band RoFormer separation")
+        mod = _require_module("audio_separator.separator", "BS-RoFormer separation")
         self._separator_cls = mod.Separator
         self._separator: Any = None
 
@@ -387,7 +387,7 @@ class DemucsStage:
 class SequentialPreSeparator:
     """Two-stage sequential pre-separation cascade with exact float32 residual recovery.
 
-    Stage 1 runs a Mel-Band RoFormer vocal extractor on the full mix.
+    Stage 1 runs a BS-RoFormer (Band-Split RoFormer) vocal extractor on the full mix.
     Stage 2 subtracts vocals in exact float32 (``instrumental = mix - vocals``)
     and runs ``htdemucs_ft`` strictly on ``instrumental`` so vocal harmonics
     cannot bleed into drums, bass, or other stems. Finally,
@@ -415,7 +415,7 @@ class SequentialPreSeparator:
         if vocal is None:
             vocal = AudioSeparatorStage(
                 model_filename=self.vocal_model,
-                name="mel_band_roformer",
+                name="bs_roformer",
                 stems=("vocals",),
             )
             self._vocal_stage = vocal

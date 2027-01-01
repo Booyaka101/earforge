@@ -1,5 +1,6 @@
 """Model-free MuScriptor 0.4 MIDI exports from original recording-time notes."""
 
+from bisect import bisect_right
 import dataclasses
 import io
 
@@ -61,6 +62,41 @@ def _track_program_key(track) -> int | None:
     return None
 
 
+def _extract_tempo_events(track) -> list[tuple[int, int, int]]:
+    abs_tick = 0
+    events: list[tuple[int, int, int]] = []
+    for seq, msg in enumerate(track):
+        abs_tick += msg.time
+        if msg.type == "set_tempo":
+            events.append((abs_tick, seq, int(msg.tempo)))
+    events.sort(key=lambda item: (item[0], item[1]))
+    return events
+
+
+def _make_tick_to_second(tempo_events: list[tuple[int, int, int]], ticks_per_beat: int):
+    """Build a piecewise-linear tick-to-seconds mapper from sorted set_tempo events."""
+    segments: list[tuple[int, float, int]] = [(0, 0.0, 500000)]
+    for abs_tick, _, tempo in tempo_events:
+        prev_tick, prev_sec, prev_tempo = segments[-1]
+        if abs_tick == prev_tick:
+            segments[-1] = (prev_tick, prev_sec, tempo)
+        else:
+            sec = prev_sec + mido.tick2second(
+                abs_tick - prev_tick, ticks_per_beat, prev_tempo
+            )
+            segments.append((abs_tick, sec, tempo))
+    ticks = [seg[0] for seg in segments]
+
+    def to_second(abs_tick: int) -> float:
+        idx = bisect_right(ticks, abs_tick) - 1
+        seg_tick, seg_sec, seg_tempo = segments[idx]
+        return seg_sec + mido.tick2second(
+            abs_tick - seg_tick, ticks_per_beat, seg_tempo
+        )
+
+    return to_second
+
+
 def _apply_note_velocities(midi: mido.MidiFile, notes: list[dict]) -> None:
     """Apply per-note velocities from ``notes`` onto ``midi`` note-on messages.
 
@@ -83,21 +119,31 @@ def _apply_note_velocities(midi: mido.MidiFile, notes: list[dict]) -> None:
 
     bar_offset = float(read_bar_offset(midi) or 0.0)
     ticks_per_beat = midi.ticks_per_beat or 480
+    conductor_events = _extract_tempo_events(midi.tracks[0]) if midi.tracks else []
+    conductor_to_second = _make_tick_to_second(conductor_events, ticks_per_beat)
+    tracks = midi.tracks[:1] if midi.type == 0 else midi.tracks[1:]
 
-    for track in midi.tracks[1:]:
+    for track in tracks:
         program_key = _track_program_key(track)
         if program_key is None:
             continue
-        tempo = 500000
-        elapsed_s = 0.0
+        if not conductor_events and midi.type != 0:
+            track_tempos = _extract_tempo_events(track)
+            to_second = (
+                _make_tick_to_second(track_tempos, ticks_per_beat)
+                if track_tempos
+                else conductor_to_second
+            )
+        else:
+            to_second = conductor_to_second
+        abs_tick = 0
         by_pitch: dict[int, list[tuple[float, mido.Message]]] = {}
         for msg in track:
-            if msg.time:
-                elapsed_s += mido.tick2second(msg.time, ticks_per_beat, tempo)
-            if msg.type == "set_tempo":
-                tempo = msg.tempo
-            elif msg.type == "note_on" and msg.velocity > 0:
-                by_pitch.setdefault(msg.note, []).append((elapsed_s - bar_offset, msg))
+            abs_tick += msg.time
+            if msg.type == "note_on" and msg.velocity > 0:
+                by_pitch.setdefault(msg.note, []).append(
+                    (to_second(abs_tick) - bar_offset, msg)
+                )
 
         for pitch, msg_entries in by_pitch.items():
             bucket = buckets.get((program_key, pitch))

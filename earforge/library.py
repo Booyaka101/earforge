@@ -16,12 +16,21 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 _LOCK = threading.Lock()
-_JSON_FIELDS = ("instruments_requested", "instruments_found", "detected_grid", "manual_grid", "resolved_grid")
+_JSON_FIELDS = (
+    "instruments_requested",
+    "instruments_found",
+    "detected_grid",
+    "manual_grid",
+    "resolved_grid",
+    "separation_meta",
+)
 _MIGRATIONS = {
     "detected_grid": "TEXT", "manual_grid": "TEXT NOT NULL DEFAULT '{}'",
     "resolved_grid": "TEXT", "first_downbeat": "REAL",
     "export_revision": "INTEGER NOT NULL DEFAULT 0", "export_key": "TEXT",
     "grid_origin": "TEXT",
+    "pre_separate": "INTEGER NOT NULL DEFAULT 0",
+    "separation_meta": "TEXT",
 }
 
 
@@ -180,7 +189,13 @@ class Library:
     def sheets_zip(self, job_id: str, job: dict | None = None) -> Path:
         return self.midi_path(job_id, job).with_name("sheets.zip")
 
-    def create_job(self, source_name: str, model: str, instruments: list[str]) -> dict:
+    def create_job(
+        self,
+        source_name: str,
+        model: str,
+        instruments: list[str],
+        pre_separate: bool = False,
+    ) -> dict:
         job = {
             "id": uuid.uuid4().hex[:12],
             "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -198,13 +213,15 @@ class Library:
             "detected_grid": None, "resolved_grid": None, "manual_grid": {},
             "first_downbeat": None, "export_revision": 0, "export_key": None,
             "grid_origin": "detected",
+            "pre_separate": int(bool(pre_separate)),
+            "separation_meta": None,
         }
         with _LOCK, self._connect() as conn:
             conn.execute(
                 "INSERT INTO jobs (id, created_at, source_name, model,"
-                " instruments_requested, status, grid_origin)"
+                " instruments_requested, status, grid_origin, pre_separate)"
                 " VALUES (:id, :created_at, :source_name, :model,"
-                " :instruments_requested, :status, :grid_origin)",
+                " :instruments_requested, :status, :grid_origin, :pre_separate)",
                 {**job, "instruments_requested": json.dumps(instruments)},
             )
         self.job_dir(job["id"])

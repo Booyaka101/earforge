@@ -23,7 +23,7 @@ from muscriptor.tokenizer.mt3 import (
 )
 from muscriptor.utils.download import ModelDownloadError, download_if_necessary
 
-from earforge import __version__, corrections, exports, midibridge, synth, transcribe
+from earforge import __version__, corrections, exports, midibridge, separate, synth, transcribe
 from earforge.library import Library, StaleRevision
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -49,6 +49,7 @@ def completion(job):
             **{k: job.get(k) for k in (
                 "bpm", "beats_per_bar", "first_downbeat", "onset_delay", "note_count",
                 "detected_grid", "resolved_grid", "manual_grid", "export_revision", "grid_origin",
+                "pre_separate", "separation_meta",
             )}}
 
 
@@ -332,6 +333,16 @@ def create_app(
                 lib.update_job(job["id"], status="cancelled")
                 return
 
+            sep = result.get("separation")
+            separation_meta = (
+                {
+                    "stages_run": list(sep.stages_run),
+                    "bleed_metric_db": sep.bleed_metric_db,
+                    "residual_energy_db": sep.residual_energy_db,
+                }
+                if sep is not None
+                else None
+            )
             key = lib.write_export(job["id"], 0, result["midi_bytes"], result["quantized_midi_bytes"])
             lib.update_job(
                 job["id"],
@@ -344,6 +355,7 @@ def create_app(
                 first_downbeat=result["first_downbeat"],
                 detected_grid=result["detected_grid"],
                 resolved_grid=result["resolved_grid"],
+                separation_meta=separation_meta,
                 export_key=key,
             )
             run.emit(completion(lib.get_job(job["id"])))
@@ -379,6 +391,7 @@ def create_app(
             "ffmpeg": transcribe.ffmpeg_path(),
             "fluidsynth": synth.fluidsynth_path(),
             "musescore": exports.sheets_available(),
+            "separation_available": separate.separation_available(),
             "cuda": cuda_result,
             "model_default": models.default_model,
             "models": list(MODELS),
@@ -419,7 +432,9 @@ def create_app(
                 status_code=400, detail=f"{e}. Ask /api/instruments for the names."
             ) from e
 
-        job = lib.create_job(_safe_name(file.filename), size, resolved)
+        job = lib.create_job(
+            _safe_name(file.filename), size, resolved, pre_separate=pre_separate
+        )
         suffix = Path(_safe_name(file.filename)).suffix or ".bin"
         # stream to disk in chunks: a large upload must not be held in RAM
         data_size = 0

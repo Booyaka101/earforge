@@ -12,10 +12,10 @@
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/btn-1-light.svg" />
     <img alt="Install" src=".github/assets/btn-1-light.svg" height="34" />
   </picture></a>&nbsp;
-  <a href="https://github.com/Booyaka101/earforge/releases/tag/v0.3.0"><picture>
+  <a href="https://github.com/Booyaka101/earforge/releases/tag/v0.4.0"><picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/btn-2-dark.svg" />
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/btn-2-light.svg" />
-    <img alt="Release v0.3.0" src=".github/assets/btn-2-light.svg" height="34" />
+    <img alt="Release v0.4.0" src=".github/assets/btn-2-light.svg" height="34" />
   </picture></a>&nbsp;
   <a href="https://pypi.org/project/earforge/"><picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/btn-3-dark.svg" />
@@ -92,7 +92,7 @@ earforge
 
 `earforge` starts a local server on `127.0.0.1:8417` and opens your browser. Drop a file in, optionally tick the instruments you expect (masking a rock track down to guitars, bass and drums kills phantom harps), and watch the lanes fill in.
 
-For optional pre-separation (sequential Mel-Band RoFormer and `htdemucs_ft` cascade), install the extra:
+For optional pre-separation (sequential BS-RoFormer / Band-Split RoFormer and `htdemucs_ft` cascade), install the extra:
 
 ```bash
 pip install 'earforge[separate]'
@@ -153,9 +153,9 @@ On Linux the default torch wheel already includes CUDA; on Apple Silicon the mod
 </p>
 
 - **Decode:** Drag in any audio file ffmpeg can read (mp3, wav, flac, ogg, m4a, ...). It is converted to 32 kHz mono WAV before the model ever sees it, so container and codec problems cannot reach the model.
-- **Pre-Separate (optional in 0.3.0):** Passing `pre_separate=True` on `POST /api/jobs` (with `earforge[separate]` installed) runs sequential Mel-Band RoFormer and `htdemucs_ft` separation with exact 32-bit float vocal subtraction and residual recovery into `other`. Instruments route across isolated stems (`drums`, `bass`, `vocals`, `other`) while beat-grid detection stays anchored on the original mix; missing optional packages fall back cleanly to full-mix transcription with a `separation_fallback` banner.
+- **Pre-Separate (optional in 0.3.0, UI toggle in 0.4.0):** Tick **Pre-separate stems (BS-RoFormer + Demucs)** in the upload view (disabled with an install hint when `earforge[separate]` is absent) or pass `pre_separate=True` on `POST /api/jobs` to run sequential BS-RoFormer (`model_bs_roformer_ep_317_sdr_12.9755.ckpt`) and `htdemucs_ft` separation with exact 32-bit float vocal subtraction and residual recovery into `other`. Separation settings and summary metrics (`stages_run`, `bleed_metric_db`, `residual_energy_db`) persist in SQLite and appear in a workspace badge when used; beat-grid detection stays anchored on the original mix and missing optional packages fall back cleanly with a `separation_fallback` banner.
 - **Transcribe:** Notes stream out of `model.transcribe` over SSE into a canvas piano roll live, one colored lane per instrument, with bar lines when a tempo is detected. "Expected instruments" chips mask the model's vocabulary, so phantom instruments cannot be decoded at all.
-- **Velocity & Grid (0.2.0 / 0.3.0):** Pure-NumPy attack-RMS MIDI velocity recovery (`recover_note_velocities`) runs using isolated stems when available or source audio fallback, emitting a `velocities` SSE event before `job_complete` and folding velocities through exports, replays, stem renders, and saved grid corrections. Saved BPM, meter, and first-downbeat edits regenerate MIDI from stored notes without loading a model.
+- **Velocity & Grid (0.2.0 to 0.4.0):** Pure-NumPy attack-RMS MIDI velocity recovery (`recover_note_velocities`) runs using isolated stems when available or source audio fallback, emitting a `velocities` SSE event before `job_complete`. The piano roll shades note opacity from recovered velocity (0.30 to 0.98; legacy notes stay at 0.66) live and on library reopen, and `midibridge` assigns MIDI velocities using Track 0's full tempo map so non-120-BPM and wandering-tempo exports stay aligned. Saved BPM, meter, and first-downbeat edits regenerate MIDI from stored notes without loading a model.
 - **Practice & Exports:** Playback mixes the original audio with per-instrument stems synthesized through fluidsynth (MuseScore_General soundfont). Exports include performance MIDI, raw JSONL event stream, one MIDI per instrument, and the engraved sheets tree (`score.mid`, `score.musicxml`, `full_score.pdf`, per-instrument PDFs, tab PDFs for fretted instruments) as a zip. Every transcription is kept in a local SQLite library with one-click reopen.
 
 <picture>

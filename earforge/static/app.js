@@ -17,6 +17,8 @@
     sheetsExporting: false,
     generation: 0,
     gridOrigin: null,
+    preSeparate: false,
+    separationMeta: null,
     progress: null,
     firstProgressAt: 0,
     es: null,
@@ -80,8 +82,26 @@
         "https://github.com/FluidSynth/fluidsynth/releases to play instruments.", "warn");
     }
     if (cfg.model_default) $("modelSelect").value = cfg.model_default;
+    updatePreSeparateControl();
     updateSheetsButton();
   });
+
+  function updatePreSeparateControl() {
+    var cfg = state.config;
+    if (!cfg) return;
+    var check = $("preSepCheck");
+    var hint = $("preSepHint");
+    var available = Boolean(cfg.separation_available);
+    check.disabled = !available;
+    if (!available) {
+      check.checked = false;
+      hint.textContent = "requires pip install 'earforge[separate]'";
+      check.title = "Install optional separation backends with: pip install 'earforge[separate]'";
+    } else {
+      hint.textContent = "";
+      check.title = "";
+    }
+  }
 
   function updateSheetsButton() {
     var cfg = state.config;
@@ -145,6 +165,8 @@
     fd.append("file", state.file);
     fd.append("model", $("modelSelect").value);
     fd.append("instruments", chips.join(","));
+    var preSepCheck = $("preSepCheck");
+    fd.append("pre_separate", preSepCheck && !preSepCheck.disabled && preSepCheck.checked ? "true" : "false");
     $("goBtn").disabled = true;
     show($("cancelBtn"), true);
     show($("progressWrap"), true);
@@ -199,6 +221,8 @@
     state.manualGrid = {};
     state.jobStatus = null;
     state.gridOrigin = null;
+    state.preSeparate = false;
+    state.separationMeta = null;
     state.gridSaving = false;
     state.sheetsExporting = false;
     state.stems = {};
@@ -213,6 +237,7 @@
     $("rateLabel").textContent = "100%";
     $("rateNote").textContent = "";
     $("loopBtn").textContent = "Set loop: off";
+    renderPreSepBadge();
     updateSheetsButton();
   }
 
@@ -248,6 +273,7 @@
           } else if (state.notes.size > 0 || job.status === "complete" && job.note_count === 0) {
             state.duration = job.duration_s || state.duration;
             applyGrid(job);
+            applySeparation(job);
             if (job.instruments_found && job.instruments_found.length) {
               state.instruments = job.instruments_found;
             } else if (!state.instruments.length) {
@@ -266,6 +292,53 @@
 
   function closeStream() {
     if (state.es) { state.es.close(); state.es = null; }
+  }
+
+  function clampVelocity(value) {
+    if (value === null || value === undefined || value === "" || typeof value === "boolean") {
+      return null;
+    }
+    var num = Number(value);
+    if (!Number.isFinite(num)) return null;
+    return Math.max(1, Math.min(127, Math.round(num)));
+  }
+
+  function applySeparation(job) {
+    state.preSeparate = Boolean(job.pre_separate);
+    state.separationMeta = job.separation_meta || null;
+  }
+
+  function renderPreSepBadge() {
+    var badge = $("preSepBadge");
+    if (!badge) return;
+    var active = Boolean(state.separationMeta) || (
+      state.preSeparate &&
+      state.jobStatus === "complete" &&
+      !state.eventsSeen.has("banner:separation_fallback")
+    );
+    show(badge, active);
+    if (!active) {
+      badge.textContent = "";
+      badge.title = "";
+      return;
+    }
+    badge.textContent = "Pre-separated";
+    var meta = state.separationMeta;
+    if (meta) {
+      var parts = [];
+      if (Array.isArray(meta.stages_run) && meta.stages_run.length) {
+        parts.push(meta.stages_run.join(" -> "));
+      }
+      if (typeof meta.bleed_metric_db === "number" && Number.isFinite(meta.bleed_metric_db)) {
+        parts.push("bleed " + meta.bleed_metric_db.toFixed(1) + " dB");
+      }
+      if (typeof meta.residual_energy_db === "number" && Number.isFinite(meta.residual_energy_db)) {
+        parts.push("residual " + meta.residual_energy_db.toFixed(1) + " dB");
+      }
+      badge.title = parts.join(" · ");
+    } else {
+      badge.title = "Pre-separated stems (BS-RoFormer + htdemucs_ft)";
+    }
   }
 
   function handleEvent(ev, first) {
@@ -301,6 +374,27 @@
         var n = state.notes.get(ev.start_event_index);
         if (n) n.end_time = ev.end_time;
         break;
+      case "velocities":
+        if (ev.values && typeof ev.values === "object") {
+          var changed = false;
+          Object.keys(ev.values).forEach(function (rawIdx) {
+            if (rawIdx.trim() === "") return;
+            var idx = Number(rawIdx);
+            if (!Number.isInteger(idx)) return;
+            var vel = clampVelocity(ev.values[rawIdx]);
+            if (vel === null) return;
+            var note = state.notes.get(idx);
+            if (note) {
+              note.velocity = vel;
+              changed = true;
+            }
+          });
+          if (changed && state.view === "workspace" && roll) {
+            roll._layerDirty = true;
+            roll.draw();
+          }
+        }
+        break;
       case "banner":
         if (!state.eventsSeen.has("banner:" + ev.kind)) {
           state.eventsSeen.add("banner:" + ev.kind);
@@ -313,6 +407,9 @@
         if (!global.EarforgeGrid.acceptRevision(state.exportRevision, ev.export_revision)) break;
         state.instruments = ev.instruments || [];
         applyGrid(Object.assign({ status: "complete" }, ev));
+        if (ev.pre_separate !== undefined || ev.separation_meta !== undefined) {
+          applySeparation(ev);
+        }
         state.noteCount = ev.note_count;
         enterWorkspace();
         closeStream();
@@ -345,6 +442,7 @@
       return a.start_time - b.start_time;
     });
     roll.setData(state.instruments, notes, state.duration, state.grid);
+    renderPreSepBadge();
     renderGridControls();
     buildMixer();
     wireTransport();
@@ -778,6 +876,7 @@
       state.duration = job.duration_s || 0;
       state.instruments = job.instruments_found || [];
       applyGrid(job);
+      applySeparation(job);
       /* replay the persisted event stream through the same SSE path;
          job_complete in it builds the workspace */
       openJobStream(id, true);

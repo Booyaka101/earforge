@@ -123,3 +123,108 @@ def test_no_detection_does_not_claim_placeholder_is_detected():
     midi = read(midibridge.midi_bytes([note()], None))
     assert not any(m.type == "time_signature" for t in midi.tracks for m in t)
     assert midibridge.metadata(None, {"bpm": 120, "beats_per_bar": 4}, [note()])["bpm"] == 120
+
+
+def _type1_bass_midi(tempo_events, note_ticks, *, bar_offset=None):
+    midi = mido.MidiFile(type=1, ticks_per_beat=480)
+    conductor = mido.MidiTrack()
+    if bar_offset is not None:
+        conductor.append(mido.MetaMessage("marker", text=f"muscriptor:bar_offset={bar_offset}", time=0))
+    prev = 0
+    for tick, tempo in tempo_events:
+        conductor.append(mido.MetaMessage("set_tempo", tempo=tempo, time=tick - prev))
+        prev = tick
+    midi.tracks.append(conductor)
+
+    bass = mido.MidiTrack()
+    bass.append(mido.Message("program_change", channel=0, program=33, time=0))
+    prev = 0
+    for tick in note_ticks:
+        bass.append(mido.Message("note_on", channel=0, note=40, velocity=100, time=tick - prev))
+        bass.append(mido.Message("note_off", channel=0, note=40, velocity=0, time=10))
+        prev = tick + 10
+    midi.tracks.append(bass)
+    return midi
+
+
+def _bass_velocities(midi, track_idx=1):
+    return [m.velocity for m in midi.tracks[track_idx] if m.type == "note_on" and m.velocity > 0]
+
+
+def test_velocity_assignment_80bpm_track0_tempo():
+    # 80 BPM = 750000 us/beat -> 640 ticks/s at 480 ticks/beat.
+    tempo = mido.bpm2tempo(80)
+    # Worked example: [1.0s (v=35), 2.0s (v=115), 2.05s (v=60)] quantized to [1.0s, 2.0s].
+    midi_worked = _type1_bass_midi([(0, tempo)], [640, 1280])
+    notes_worked = [
+        dict(note(1.0), velocity=35),
+        dict(note(2.0), velocity=115),
+        dict(note(2.05), velocity=60),
+    ]
+    midibridge._apply_note_velocities(midi_worked, notes_worked)
+    assert _bass_velocities(midi_worked) == [35, 115]
+
+    # Case that misaligns under hardcoded 120 BPM (tick 1280 would be read as 1.333s -> closer to 1.05s).
+    midi_misalign = _type1_bass_midi([(0, tempo)], [640, 1280])
+    notes_misalign = [
+        dict(note(1.0), velocity=35),
+        dict(note(1.05), velocity=60),
+        dict(note(2.0), velocity=115),
+    ]
+    midibridge._apply_note_velocities(midi_misalign, notes_misalign)
+    assert _bass_velocities(midi_misalign) == [35, 115]
+
+
+def test_velocity_assignment_wandering_tempo_map_and_bar_offset():
+    # 0..480 ticks at 120 BPM (0.5s), 480..960 ticks at 60 BPM (1.0s -> 1.5s total),
+    # 960..1440 ticks at 150 BPM (0.4s -> 1.9s total). With bar_offset=0.5s:
+    # tick 480 -> 0.0s, tick 960 -> 1.0s, tick 1440 -> 1.4s.
+    tempos = [(0, mido.bpm2tempo(120)), (480, mido.bpm2tempo(60)), (960, mido.bpm2tempo(150))]
+    midi = _type1_bass_midi(tempos, [480, 1440], bar_offset=0.5)
+    notes = [
+        dict(note(0.0), velocity=30),
+        dict(note(0.9), velocity=70),
+        dict(note(1.4), velocity=122),
+    ]
+    midibridge._apply_note_velocities(midi, notes)
+    assert _bass_velocities(midi) == [30, 122]
+
+
+def test_velocity_assignment_empty_track0_type0_and_invalid_velocities():
+    # Empty Track 0 defaults to 500000 us/beat (120 BPM = 960 ticks/s).
+    midi_empty_t0 = _type1_bass_midi([], [960, 1920])
+    midibridge._apply_note_velocities(
+        midi_empty_t0,
+        [dict(note(1.0), velocity=41), dict(note(2.0), velocity=99)],
+    )
+    assert _bass_velocities(midi_empty_t0) == [41, 99]
+
+    # Type-0 MIDI with inline set_tempo (80 BPM = 640 ticks/s).
+    midi_t0 = mido.MidiFile(type=0, ticks_per_beat=480)
+    track = mido.MidiTrack()
+    track.append(mido.MetaMessage("set_tempo", tempo=mido.bpm2tempo(80), time=0))
+    track.append(mido.Message("program_change", channel=0, program=33, time=0))
+    track.append(mido.Message("note_on", channel=0, note=40, velocity=100, time=640))
+    track.append(mido.Message("note_off", channel=0, note=40, velocity=0, time=10))
+    track.append(mido.Message("note_on", channel=0, note=40, velocity=100, time=630))
+    track.append(mido.Message("note_off", channel=0, note=40, velocity=0, time=10))
+    midi_t0.tracks.append(track)
+    midibridge._apply_note_velocities(
+        midi_t0,
+        [dict(note(1.0), velocity=35), dict(note(1.05), velocity=60), dict(note(2.0), velocity=115)],
+    )
+    assert _bass_velocities(midi_t0, track_idx=0) == [35, 115]
+
+    # Non-finite and invalid velocity values safely fall back to default 100.
+    midi_bad = _type1_bass_midi([(0, 500000)], [480, 960, 1440, 1920, 2400])
+    midibridge._apply_note_velocities(
+        midi_bad,
+        [
+            dict(note(0.5), velocity=float("nan")),
+            dict(note(1.0), velocity=float("inf")),
+            dict(note(1.5), velocity=float("-inf")),
+            dict(note(2.0), velocity="bad"),
+            dict(note(2.5), velocity=True),
+        ],
+    )
+    assert _bass_velocities(midi_bad) == [100, 100, 100, 100, 100]

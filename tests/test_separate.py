@@ -1,4 +1,4 @@
-"""CPU-only tests for shared Mel-Band RoFormer / htdemucs_ft separation cascade."""
+"""CPU-only tests for shared BS-RoFormer / htdemucs_ft separation cascade."""
 
 from __future__ import annotations
 
@@ -365,6 +365,7 @@ def test_audio_separator_stage_roundtrip_with_injected_fake_backend(monkeypatch)
     monkeypatch.setattr(separate.importlib, "import_module", lambda name: fake_mod)
 
     stage = AudioSeparatorStage(model_filename="fake_roformer.ckpt", stems=("vocals",))
+    assert stage.name == "bs_roformer:fake_roformer.ckpt"
     out = stage.separate_array(mix, sr)
     assert set(out) == {"vocals"}
     assert out["vocals"].shape == mix.shape
