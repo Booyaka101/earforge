@@ -77,7 +77,7 @@ test('Roll._renderLayer shades note rectangles by velocity and resets globalAlph
       4,
       null,
     );
-    const noteFills = layer.fills.filter((f) => f.color === '#ffb454');
+    const noteFills = layer.fills.filter((f) => f.color === rollMod.colorFor(0));
     assert.equal(noteFills.length, 3);
     assert.ok(Math.abs(noteFills[0].alpha - noteAlpha(25)) < 1e-9);
     assert.ok(Math.abs(noteFills[1].alpha - noteAlpha(120)) < 1e-9);
