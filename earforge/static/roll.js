@@ -3,7 +3,7 @@
   "use strict";
 
   var PALETTE = [
-    "#f06a43", "#3b82f6", "#16a34a", "#d97706", "#e11d48", "#0891b2",
+    "#f06a43", "#3b82f6", "#16a34a", "#b45309", "#e11d48", "#0891b2",
     "#ea580c", "#65a30d", "#0284c7", "#ca8a04", "#be123c", "#0d9488",
   ];
   var PITCH_MIN = 21, PITCH_MAX = 108;
@@ -80,6 +80,7 @@
        rectangles sixty times a second. */
     this._layer = document.createElement("canvas");
     this._layerDirty = true;
+    this._theme = null;
 
     var self = this;
     this.canvas.addEventListener("mousedown", function (e) {
@@ -170,6 +171,7 @@
     var w = this._layer.width / dpr;
     var h = this._layer.height / dpr;
     var c = themeColors();
+    this._theme = c;
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = c.bg;
     ctx.fillRect(0, 0, w, h);
@@ -239,7 +241,7 @@
     ctx.drawImage(this._layer, 0, 0, w, h);
 
     /* loop region (live: the drag preview draws here too) */
-    var c = themeColors();
+    var c = this._theme || (this._theme = themeColors());
     var loop = this._pendingLoop || this.loop;
     if (loop) {
       ctx.fillStyle = c.loopFill;
@@ -291,6 +293,9 @@
   Roll.prototype.setLoop = function (loop) { this.loop = loop; this.draw(); };
   Roll.prototype.setGrid = function (grid) {
     this.grid = grid; this._layerDirty = true; this.draw();
+  };
+  Roll.prototype.refreshTheme = function () {
+    this._theme = null; this._layerDirty = true; this.draw();
   };
 
   global.Roll = Roll;

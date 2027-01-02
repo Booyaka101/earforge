@@ -90,3 +90,41 @@ test('Roll._renderLayer shades note rectangles by velocity and resets globalAlph
     globalThis.addEventListener = prevAdd;
   }
 });
+
+test('Roll caches theme colors across draw() calls and updates on refreshTheme()', () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevDpr = globalThis.devicePixelRatio;
+  const prevAdd = globalThis.addEventListener;
+  const prevGetCS = globalThis.getComputedStyle;
+  const display = makeMockCanvas();
+  const layer = makeMockCanvas();
+  let calls = 0;
+  let playhead = '#f4f4f6';
+  globalThis.document = { documentElement: {}, createElement: () => layer.canvas };
+  globalThis.window = globalThis;
+  globalThis.devicePixelRatio = 1;
+  globalThis.addEventListener = () => {};
+  globalThis.getComputedStyle = () => {
+    calls++;
+    return { getPropertyValue: (k) => (k === '--roll-playhead' ? playhead : '') };
+  };
+  try {
+    const roll = new Roll(display.canvas, { clientWidth: 800, scrollLeft: 0 });
+    roll.setData(['bass'], [], 4, null);
+    assert.equal(calls, 1);
+    roll.draw();
+    roll.draw();
+    assert.equal(calls, 1);
+    playhead = '#111113';
+    roll.refreshTheme();
+    assert.equal(calls, 2);
+    assert.equal(roll._theme.playhead, '#111113');
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.devicePixelRatio = prevDpr;
+    globalThis.addEventListener = prevAdd;
+    globalThis.getComputedStyle = prevGetCS;
+  }
+});

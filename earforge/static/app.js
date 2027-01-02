@@ -123,11 +123,22 @@
     if (lanes) lanes.textContent = String(state.instruments ? state.instruments.length : 0);
     var g = state.grid;
     var bpm = $("metricBpm");
-    if (bpm) bpm.textContent = g && g.bpm ? g.bpm.toFixed(1) : "-";
+    if (bpm) bpm.textContent = g && typeof g.bpm === "number" && Number.isFinite(g.bpm) ? g.bpm.toFixed(1) : "-";
     var meter = $("metricMeter");
     if (meter) meter.textContent = g && g.beats_per_bar != null ? g.beats_per_bar + "/4" : "-";
     var rev = $("metricRev");
     if (rev) rev.textContent = "r" + (state.exportRevision >= 0 ? state.exportRevision : 0);
+    var pill = $("workspaceStatusPill");
+    var pillText = $("workspaceStatusText");
+    if (pill && pillText) {
+      var st = state.jobStatus || "complete";
+      var cls = st === "complete" ? "" : st === "error" ? "status-err" : st === "cancelled" ? "status-muted" : "status-warn";
+      pill.className = cls ? "status-pill " + cls : "status-pill";
+      pillText.textContent = st === "complete" ? "Complete"
+        : st === "error" ? "Partial (error)"
+        : st === "cancelled" ? "Partial (cancelled)"
+        : "Partial (" + st + ")";
+    }
   }
 
   /* ---------- config + instrument chips ---------- */
@@ -983,8 +994,8 @@
 
   global.addEventListener("booyaka:theme", function () {
     if (roll && state.instruments && state.instruments.length) {
-      roll._layerDirty = true;
-      roll.draw();
+      if (typeof roll.refreshTheme === "function") roll.refreshTheme();
+      else { roll._layerDirty = true; roll.draw(); }
     }
   });
 

@@ -791,6 +791,9 @@
     color: var(--forest-ink);
     white-space: nowrap;
   }
+  .status-pill.status-warn { background: var(--ochre-soft); color: var(--ochre-ink); }
+  .status-pill.status-err { background: var(--crimson-soft); color: var(--crimson-ink); }
+  .status-pill.status-muted { background: var(--pause-soft); color: var(--pause-ink); }
   .pill-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
 
   .badge {
@@ -1416,7 +1419,7 @@
       <section id="viewWorkspace" class="stage-view hidden" aria-label="Transcription workspace">
         <div class="result-bar">
           <div class="result-left">
-            <span class="status-pill"><span class="pill-dot"></span>Complete</span>
+            <span class="status-pill" id="workspaceStatusPill"><span class="pill-dot"></span><span id="workspaceStatusText">Complete</span></span>
             <span id="preSepBadge" class="badge hidden"></span>
             <div class="metric-ledger" aria-label="Audio telemetry">
               <span class="metric-seg"><span class="metric-k">DURATION</span><span class="metric-v" id="metricDuration">0:00.0</span></span>
@@ -1636,18 +1639,27 @@ Theme key: localStorage["booyaka:theme"]</pre>
     /* Environment drawer */
     var scrim = document.getElementById("drawerScrim");
     var drawer = document.getElementById("envDrawer");
+    var envClose = document.getElementById("envClose");
+    var lastFocused = null;
     function openDrawer() {
+      lastFocused = document.activeElement;
       scrim.classList.remove("hidden");
       drawer.classList.add("open");
       drawer.setAttribute("aria-hidden", "false");
+      if (envClose) envClose.focus();
     }
     function closeDrawer() {
+      if (!drawer.classList.contains("open")) return;
       scrim.classList.add("hidden");
       drawer.classList.remove("open");
       drawer.setAttribute("aria-hidden", "true");
+      if (lastFocused && typeof lastFocused.focus === "function") {
+        lastFocused.focus();
+        lastFocused = null;
+      }
     }
     document.getElementById("envToggle").addEventListener("click", openDrawer);
-    document.getElementById("envClose").addEventListener("click", closeDrawer);
+    envClose.addEventListener("click", closeDrawer);
     scrim.addEventListener("click", closeDrawer);
 
     /* Shortcuts popover */
