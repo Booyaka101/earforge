@@ -12,10 +12,10 @@
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/btn-1-light.svg" />
     <img alt="Install" src=".github/assets/btn-1-light.svg" height="34" />
   </picture></a>&nbsp;
-  <a href="https://github.com/Booyaka101/earforge/releases/tag/v0.4.0"><picture>
+  <a href="https://github.com/Booyaka101/earforge/releases/tag/v0.5.0"><picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/btn-2-dark.svg" />
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/btn-2-light.svg" />
-    <img alt="Release v0.4.0" src=".github/assets/btn-2-light.svg" height="34" />
+    <img alt="Release v0.5.0" src=".github/assets/btn-2-light.svg" height="34" />
   </picture></a>&nbsp;
   <a href="https://pypi.org/project/earforge/"><picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/btn-3-dark.svg" />

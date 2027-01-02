@@ -1,5 +1,11 @@
 # earforge PROGRESS
 
+## 0.5.0 UI refresh (2027-01-02)
+
+- Applied the Booyaka v3 design system (Pure Paper light, Crisp Obsidian dark, Signal Terracotta accent, Shell B layout) to `earforge/static/index.html`, `earforge/static/app.js`, and `earforge/static/roll.js` with zero external CDN dependencies.
+- Review fixes: cached piano-roll CSS theme colors with `Roll.prototype.refreshTheme()`, updated the workspace status pill from `state.jobStatus`, moved and restored focus in `#envDrawer`, guarded `g.bpm` with `Number.isFinite`, and replaced `#d97706` in `PALETTE` with Booyaka ochre `#b45309`.
+- Verification: `node --check` on all JS files and inline scripts, `node --test tests/js/*.test.mjs` (15 passed), `.venv\Scripts\pytest.exe -q` (134 passed, 1 GPU skipped), static audits (zero em dashes, zero CDN links, zero duplicate DOM IDs), and `difflib` clone check clean.
+
 ## 0.4.0 upgrade (2027-01-01)
 
 - Fixed `_apply_note_velocities` in `earforge/midibridge.py` to build a piecewise-linear tick-to-second mapper from Track 0's sorted `set_tempo` events (defaulting to 500000 us/beat, with inline `set_tempo` fallback for Type-0 MIDI and empty Track 0) instead of resetting 120 BPM per track.

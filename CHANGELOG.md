@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.0 (2027-01-02)
+
+- Restyle the web workbench (`earforge/static/index.html`) with the Booyaka v3
+  design system (Pure Paper light, Crisp Obsidian dark, Signal Terracotta accent)
+  using Shell B (46px top instrument bar, 390px control rail, flexible studio
+  stage) with zero external CDN dependencies.
+- Add `prefers-color-scheme` and explicit light/dark toggle persistence under
+  `localStorage["booyaka:theme"]`, same-origin `postMessage` iframe theme sync,
+  and `?embed=1` chrome suppression.
+- Add custom-styled selects and toggle switches, flat neutral disabled CTAs,
+  inline hairline metric ledger, library search filter, slide-over environment
+  diagnostics drawer (with focus management), and keyboard shortcuts popover
+  (`Ctrl+Enter`, `/`, `?`, `Escape`).
+- Wire topbar tab state, environment telemetry, metric ledger updates, job
+  status pill accuracy for partial errored/cancelled runs, and cached piano-roll
+  theme color refresh (`Roll.prototype.refreshTheme`) across
+  `earforge/static/app.js` and `earforge/static/roll.js`.
+
 ## 0.4.0 (2027-01-01)
 
 - Fix Type-1 MIDI conductor-tempo velocity alignment in
