@@ -66,6 +66,79 @@
     show($("viewUpload"), name === "upload");
     show($("viewWorkspace"), name === "workspace");
     show($("viewLibrary"), name === "library");
+    var tabPractice = $("tabPractice");
+    var tabLibrary = $("tabLibrary");
+    var onPractice = name !== "library";
+    if (tabPractice && tabPractice.classList) {
+      tabPractice.classList.toggle("active", onPractice);
+      if (tabPractice.setAttribute) tabPractice.setAttribute("aria-selected", String(onPractice));
+    }
+    if (tabLibrary && tabLibrary.classList) {
+      tabLibrary.classList.toggle("active", !onPractice);
+      if (tabLibrary.setAttribute) tabLibrary.setAttribute("aria-selected", String(!onPractice));
+    }
+  }
+
+  function updateEnvTelemetry(cfg) {
+    if (!cfg) return;
+    var ver = $("versionBadge");
+    if (ver && cfg.version) ver.textContent = "v" + cfg.version;
+    var devSeg = $("telemDeviceSeg");
+    var devText = $("telemDevice");
+    if (devText) devText.textContent = cfg.cuda ? "CUDA READY" : "CPU LOCAL";
+    if (devSeg && devSeg.classList) {
+      devSeg.classList.toggle("telem-ok", Boolean(cfg.cuda));
+      devSeg.classList.toggle("telem-warn", !cfg.cuda);
+    }
+    var ffSeg = $("telemFfmpegSeg");
+    var ffText = $("telemFfmpeg");
+    if (ffText) ffText.textContent = cfg.ffmpeg ? "FFMPEG OK" : "NO FFMPEG";
+    if (ffSeg && ffSeg.classList) {
+      ffSeg.classList.toggle("telem-ok", Boolean(cfg.ffmpeg));
+      ffSeg.classList.toggle("telem-err", !cfg.ffmpeg);
+    }
+    function setDiag(id, text, cls) {
+      var el = $(id);
+      if (!el) return;
+      el.textContent = text;
+      if (el.classList) {
+        el.classList.remove("diag-ok", "diag-warn", "diag-err");
+        if (cls) el.classList.add(cls);
+      }
+    }
+    setDiag("envCuda", cfg.cuda ? "CUDA available" : "CPU mode", cfg.cuda ? "diag-ok" : "diag-warn");
+    setDiag("envFfmpeg", cfg.ffmpeg ? "found" : "missing", cfg.ffmpeg ? "diag-ok" : "diag-err");
+    setDiag("envFluidsynth", cfg.fluidsynth ? "found" : "missing (optional)", cfg.fluidsynth ? "diag-ok" : "diag-warn");
+    setDiag("envMusescore", cfg.musescore ? "found" : "missing (optional)", cfg.musescore ? "diag-ok" : "diag-warn");
+    setDiag("envSep", cfg.separation_available ? "installed" : "not installed", cfg.separation_available ? "diag-ok" : "diag-warn");
+    setDiag("envDataDir", cfg.data_dir || "-", "");
+  }
+
+  function updateMetricLedger() {
+    var dur = $("metricDuration");
+    if (dur) dur.textContent = fmtTime(state.duration || 0);
+    var notes = $("metricNotes");
+    if (notes) notes.textContent = String(state.notes ? state.notes.size : 0);
+    var lanes = $("metricLanes");
+    if (lanes) lanes.textContent = String(state.instruments ? state.instruments.length : 0);
+    var g = state.grid;
+    var bpm = $("metricBpm");
+    if (bpm) bpm.textContent = g && typeof g.bpm === "number" && Number.isFinite(g.bpm) ? g.bpm.toFixed(1) : "-";
+    var meter = $("metricMeter");
+    if (meter) meter.textContent = g && g.beats_per_bar != null ? g.beats_per_bar + "/4" : "-";
+    var rev = $("metricRev");
+    if (rev) rev.textContent = "r" + (state.exportRevision >= 0 ? state.exportRevision : 0);
+    var pill = $("workspaceStatusPill");
+    var pillText = $("workspaceStatusText");
+    if (pill && pillText) {
+      var st = state.jobStatus || "complete";
+      var cls = st === "complete" ? "" : st === "error" ? "status-err" : st === "cancelled" ? "status-muted" : "status-warn";
+      pill.className = cls ? "status-pill " + cls : "status-pill";
+      pillText.textContent = st === "complete" ? "Complete"
+        : st === "error" ? "Partial (error)"
+        : st === "cancelled" ? "Partial (cancelled)"
+        : "Partial (" + st + ")";
+    }
   }
 
   /* ---------- config + instrument chips ---------- */
@@ -82,6 +155,7 @@
         "https://github.com/FluidSynth/fluidsynth/releases to play instruments.", "warn");
     }
     if (cfg.model_default) $("modelSelect").value = cfg.model_default;
+    updateEnvTelemetry(cfg);
     updatePreSeparateControl();
     updateSheetsButton();
   });
@@ -151,6 +225,14 @@
     state.file = f;
     $("fileLabel").textContent = f.name + " (" + (f.size / 1048576).toFixed(1) + " MB)";
     $("goBtn").disabled = false;
+    var dropEl = $("drop");
+    if (dropEl && dropEl.classList) dropEl.classList.add("has-files");
+    var dropLabel = $("dropLabel");
+    if (dropLabel) dropLabel.textContent = f.name;
+    var dropHint = $("dropHint");
+    if (dropHint) dropHint.textContent = (f.size / 1048576).toFixed(1) + " MB · ready on 127.0.0.1";
+    var runHint = $("runHint");
+    if (runHint) runHint.textContent = "Ready (Ctrl+Enter)";
   }
 
   $("goBtn").onclick = function () {
@@ -444,6 +526,7 @@
     roll.setData(state.instruments, notes, state.duration, state.grid);
     renderPreSepBadge();
     renderGridControls();
+    updateMetricLedger();
     buildMixer();
     wireTransport();
     loadPlaybackAt(state.rate);
@@ -478,7 +561,7 @@
 
     function row(id, label, color, isOriginal) {
       var tr = tbody.insertRow();
-      var dot = color ? "<span class='dot' style='background:" + color + "'></span>" : "<span class='dot' style='background:#8fa0b3'></span>";
+      var dot = color ? "<span class='dot' style='background:" + color + "'></span>" : "<span class='dot' style='background:var(--ink-3)'></span>";
       var extra = isOriginal ? "" :
         " <button class='small' id='mid" + CSS.escape(id) + "' title='download this instrument as MIDI'>.mid</button>";
       tr.innerHTML =
@@ -713,6 +796,7 @@
         " · " + (g.beats_per_bar == null ? "meter unknown" : g.beats_per_bar + "/4") +
         " · downbeat " + g.first_downbeat.toFixed(3) + "s" : "No detected tempo; set BPM to add a grid.");
     if (state.gridOrigin === "legacy") $("gridStatus").textContent += " · legacy summary (no tracked beat map)";
+    updateMetricLedger();
   }
 
   function gridBusy(busy) {
@@ -828,12 +912,15 @@
       list.innerHTML = "";
       $("libraryPath").textContent = "stored under " + (state.config ? state.config.data_dir : "");
       if (!d.jobs.length) {
-        list.innerHTML = "<div class='hint'>no transcriptions yet</div>";
+        list.innerHTML = "<div class='hint lib-empty'>no transcriptions yet</div>";
         return;
       }
+      var libSearch = $("librarySearch");
+      var filterQ = libSearch && libSearch.value ? libSearch.value.trim().toLowerCase() : "";
       d.jobs.forEach(function (job) {
         var row = document.createElement("div");
         row.className = "row";
+        if (row.dataset) row.dataset.status = job.status || "cancelled";
         var dotCls = job.status === "complete" ? "st-ok"
           : job.status === "error" ? "st-err"
           : job.status === "running" ? "st-run" : "st-cxl";
@@ -844,6 +931,9 @@
           "<span class='name'>" + escapeHtml(job.source_name) + "</span>" +
           "<span class='hint'>" + dur + " · " + job.model + " · " + escapeHtml(insts) + "</span>" +
           "<span class='hint'>" + escapeHtml(job.created_at.replace("T", " ")) + "</span>";
+        if (filterQ && (row.textContent || "").toLowerCase().indexOf(filterQ) === -1) {
+          row.classList.add("hidden");
+        }
         row.onclick = function (e) {
           if (e.target.tagName === "BUTTON") return;
           reopenJob(job.id);
@@ -902,10 +992,17 @@
 
   roll = new global.Roll($("rollCanvas"), $("rollScroll"));
 
+  global.addEventListener("booyaka:theme", function () {
+    if (roll && state.instruments && state.instruments.length) {
+      if (typeof roll.refreshTheme === "function") roll.refreshTheme();
+      else { roll._layerDirty = true; roll.draw(); }
+    }
+  });
+
   global.addEventListener("keydown", function (e) {
     if (state.view !== "workspace") return;
     var tag = e.target.tagName;
-    if (tag === "INPUT" || tag === "SELECT" || tag === "BUTTON") return;
+    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || tag === "BUTTON") return;
     if (e.code === "Space") { e.preventDefault(); togglePlay(); }
     if (e.code === "ArrowLeft" || e.code === "ArrowRight") {
       e.preventDefault();

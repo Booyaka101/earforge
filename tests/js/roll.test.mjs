@@ -77,7 +77,7 @@ test('Roll._renderLayer shades note rectangles by velocity and resets globalAlph
       4,
       null,
     );
-    const noteFills = layer.fills.filter((f) => f.color === '#ffb454');
+    const noteFills = layer.fills.filter((f) => f.color === rollMod.colorFor(0));
     assert.equal(noteFills.length, 3);
     assert.ok(Math.abs(noteFills[0].alpha - noteAlpha(25)) < 1e-9);
     assert.ok(Math.abs(noteFills[1].alpha - noteAlpha(120)) < 1e-9);
@@ -88,5 +88,43 @@ test('Roll._renderLayer shades note rectangles by velocity and resets globalAlph
     globalThis.window = prevWin;
     globalThis.devicePixelRatio = prevDpr;
     globalThis.addEventListener = prevAdd;
+  }
+});
+
+test('Roll caches theme colors across draw() calls and updates on refreshTheme()', () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevDpr = globalThis.devicePixelRatio;
+  const prevAdd = globalThis.addEventListener;
+  const prevGetCS = globalThis.getComputedStyle;
+  const display = makeMockCanvas();
+  const layer = makeMockCanvas();
+  let calls = 0;
+  let playhead = '#f4f4f6';
+  globalThis.document = { documentElement: {}, createElement: () => layer.canvas };
+  globalThis.window = globalThis;
+  globalThis.devicePixelRatio = 1;
+  globalThis.addEventListener = () => {};
+  globalThis.getComputedStyle = () => {
+    calls++;
+    return { getPropertyValue: (k) => (k === '--roll-playhead' ? playhead : '') };
+  };
+  try {
+    const roll = new Roll(display.canvas, { clientWidth: 800, scrollLeft: 0 });
+    roll.setData(['bass'], [], 4, null);
+    assert.equal(calls, 1);
+    roll.draw();
+    roll.draw();
+    assert.equal(calls, 1);
+    playhead = '#111113';
+    roll.refreshTheme();
+    assert.equal(calls, 2);
+    assert.equal(roll._theme.playhead, '#111113');
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.devicePixelRatio = prevDpr;
+    globalThis.addEventListener = prevAdd;
+    globalThis.getComputedStyle = prevGetCS;
   }
 });

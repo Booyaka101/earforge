@@ -3,11 +3,48 @@
   "use strict";
 
   var PALETTE = [
-    "#ffb454", "#6ea8fe", "#7ddb8a", "#ff8fa3", "#c792ea", "#89ddff",
-    "#f78c6c", "#a6e22e", "#ffcb6b", "#82aaff", "#ecbe7b", "#b2ccd6",
+    "#f06a43", "#3b82f6", "#16a34a", "#b45309", "#e11d48", "#0891b2",
+    "#ea580c", "#65a30d", "#0284c7", "#ca8a04", "#be123c", "#0d9488",
   ];
   var PITCH_MIN = 21, PITCH_MAX = 108;
   var RULER_H = 26;
+
+  function themeColors() {
+    var fallbacks = {
+      bg: "#0c0c0d",
+      ruler: "#131315",
+      border: "rgba(255, 255, 255, 0.15)",
+      ink2: "#a1a1aa",
+      ink3: "#7c7c86",
+      gridMinor: "rgba(255, 255, 255, 0.06)",
+      gridMajor: "rgba(255, 255, 255, 0.16)",
+      laneAlt: "#121215",
+      loopFill: "rgba(240, 106, 67, 0.13)",
+      loopStroke: "rgba(240, 106, 67, 0.65)",
+      playhead: "#f4f4f6",
+    };
+    if (typeof global.getComputedStyle !== "function" || typeof document === "undefined") {
+      return fallbacks;
+    }
+    var s = global.getComputedStyle(document.documentElement);
+    function pick(name, fb) {
+      var v = s.getPropertyValue(name);
+      return (v && v.trim()) || fb;
+    }
+    return {
+      bg: pick("--roll-bg", fallbacks.bg),
+      ruler: pick("--roll-ruler", fallbacks.ruler),
+      border: pick("--border-strong", fallbacks.border),
+      ink2: pick("--ink-2", fallbacks.ink2),
+      ink3: pick("--ink-3", fallbacks.ink3),
+      gridMinor: pick("--roll-grid-minor", fallbacks.gridMinor),
+      gridMajor: pick("--roll-grid-major", fallbacks.gridMajor),
+      laneAlt: pick("--roll-lane-alt", fallbacks.laneAlt),
+      loopFill: pick("--roll-loop-fill", fallbacks.loopFill),
+      loopStroke: pick("--roll-loop-stroke", fallbacks.loopStroke),
+      playhead: pick("--roll-playhead", fallbacks.playhead),
+    };
+  }
 
   function colorFor(index) { return PALETTE[index % PALETTE.length]; }
 
@@ -43,6 +80,7 @@
        rectangles sixty times a second. */
     this._layer = document.createElement("canvas");
     this._layerDirty = true;
+    this._theme = null;
 
     var self = this;
     this.canvas.addEventListener("mousedown", function (e) {
@@ -132,30 +170,32 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     var w = this._layer.width / dpr;
     var h = this._layer.height / dpr;
+    var c = themeColors();
+    this._theme = c;
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = "#0c1014";
+    ctx.fillStyle = c.bg;
     ctx.fillRect(0, 0, w, h);
 
     /* ruler: seconds + bars when a grid is known */
-    ctx.fillStyle = "#141b22";
+    ctx.fillStyle = c.ruler;
     ctx.fillRect(0, 0, w, RULER_H);
-    ctx.strokeStyle = "#2a3441";
+    ctx.strokeStyle = c.border;
     ctx.beginPath(); ctx.moveTo(0, RULER_H + 0.5); ctx.lineTo(w, RULER_H + 0.5); ctx.stroke();
-    ctx.font = "10px system-ui";
-    ctx.fillStyle = "#8fa0b3";
+    ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+    ctx.fillStyle = c.ink2;
     var secStep = this.pxPerSec > 25 ? 5 : 15;
     for (var t = 0; t <= this.duration + 4; t += secStep) {
       var x = t * this.pxPerSec;
       ctx.fillText(fmtTime(t), x + 3, 12);
-      ctx.strokeStyle = "#1c2530";
+      ctx.strokeStyle = c.gridMinor;
       ctx.beginPath(); ctx.moveTo(x, RULER_H); ctx.lineTo(x, h); ctx.stroke();
     }
     if (this.grid) {
-      ctx.fillStyle = "#54677c";
+      ctx.fillStyle = c.ink3;
       global.EarforgeGrid.lines(this.grid, this.duration + 4).forEach(function (line) {
         var bx = line.time * this.pxPerSec;
         if (line.bar != null) ctx.fillText(String(line.bar), bx + 2, 23);
-        ctx.strokeStyle = line.bar != null ? "#33414f" : "#202d39";
+        ctx.strokeStyle = line.bar != null ? c.gridMajor : c.gridMinor;
         ctx.beginPath(); ctx.moveTo(bx, RULER_H); ctx.lineTo(bx, h); ctx.stroke();
       }, this);
     }
@@ -164,12 +204,12 @@
     this.instruments.forEach(function (name, i) {
       var y0 = RULER_H + i * this.laneH;
       if (i % 2 === 1) {
-        ctx.fillStyle = "#10161c";
+        ctx.fillStyle = c.laneAlt;
         ctx.fillRect(0, y0, w, this.laneH);
       }
       ctx.fillStyle = colorFor(i);
       ctx.fillText(String(name).replace(/_/g, " "), 6, y0 + 12);
-      ctx.strokeStyle = "#1c2530";
+      ctx.strokeStyle = c.gridMinor;
       ctx.beginPath(); ctx.moveTo(0, y0 + 0.5); ctx.lineTo(w, y0 + 0.5); ctx.stroke();
     }, this);
 
@@ -201,12 +241,13 @@
     ctx.drawImage(this._layer, 0, 0, w, h);
 
     /* loop region (live: the drag preview draws here too) */
+    var c = this._theme || (this._theme = themeColors());
     var loop = this._pendingLoop || this.loop;
     if (loop) {
-      ctx.fillStyle = "rgba(255,180,84,0.10)";
+      ctx.fillStyle = c.loopFill;
       ctx.fillRect(loop.a * this.pxPerSec, 0,
         (loop.b - loop.a) * this.pxPerSec, h);
-      ctx.strokeStyle = "rgba(255,180,84,0.55)";
+      ctx.strokeStyle = c.loopStroke;
       ctx.lineWidth = 1;
       [loop.a, loop.b].forEach(function (t) {
         var x = t * this.pxPerSec;
@@ -230,7 +271,7 @@
         ctx.fillRect(n.start_time * this.pxPerSec, y,
           Math.max(2.5, (n.end_time - n.start_time) * this.pxPerSec), nh);
       }, this);
-      ctx.strokeStyle = "#ffffff";
+      ctx.strokeStyle = c.playhead;
       ctx.lineWidth = 1.4;
       var px = pos * this.pxPerSec;
       ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
@@ -252,6 +293,9 @@
   Roll.prototype.setLoop = function (loop) { this.loop = loop; this.draw(); };
   Roll.prototype.setGrid = function (grid) {
     this.grid = grid; this._layerDirty = true; this.draw();
+  };
+  Roll.prototype.refreshTheme = function () {
+    this._theme = null; this._layerDirty = true; this.draw();
   };
 
   global.Roll = Roll;
